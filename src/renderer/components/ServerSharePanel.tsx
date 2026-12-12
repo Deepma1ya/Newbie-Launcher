@@ -5,6 +5,7 @@ import {
   CheckCircle,
   Copy,
   GlobeSimple,
+  Info,
   Plugs,
   Play,
   ShieldWarning,
@@ -16,6 +17,7 @@ import { toast } from '../store/ui'
 import { errorMessage } from '../lib/utils'
 import { Badge, Card, Input, Skeleton, Switch } from './ui/primitives'
 import { Button } from './ui/Button'
+import { Modal } from './ui/Modal'
 
 const PLAYIT_DOWNLOAD = 'https://playit.gg/download'
 const PLAYIT_TUNNELS = 'https://playit.gg/account/tunnels'
@@ -53,6 +55,7 @@ export function ServerSharePanel({
   const [test, setTest] = useState<ServerAddressTest | null>(null)
   const [testing, setTesting] = useState(false)
   const [relayBusy, setRelayBusy] = useState<ServerInternetProvider | null>(null)
+  const [showTunnelHelp, setShowTunnelHelp] = useState(false)
   const openedClaim = useRef<string | null>(null)
 
   const storageKey = `newbie:server-share:${server.id}`
@@ -243,6 +246,7 @@ export function ServerSharePanel({
         onStop={() => void stopRelay()}
         onToggleAuto={(checked) => void toggleAutoPlayit(checked)}
         onReset={() => void resetTunnel()}
+        onShowHelp={() => setShowTunnelHelp(true)}
         onCopy={(value, label) => void copy(value, label)}
         onOpen={(url) => void window.newbie.app.openExternal(url)}
       />
@@ -596,7 +600,108 @@ export function ServerSharePanel({
           </Button>
         </div>
       </Card>
+
+      <NetherNetHelpModal
+        open={showTunnelHelp}
+        onClose={() => setShowTunnelHelp(false)}
+        server={server}
+        address={relayState?.address ?? server.playitTunnel?.address}
+        onCopy={(value, label) => void copy(value, label)}
+      />
     </div>
+  )
+}
+
+const NETHERNET_PROPERTIES = 'server-port=19132\nserver-udp-ports=19132\ntransport=nethernet'
+
+function NetherNetHelpModal({
+  open,
+  onClose,
+  server,
+  address,
+  onCopy
+}: {
+  open: boolean
+  onClose: () => void
+  server: ServerRecord
+  address?: string
+  onCopy: (value: string, label: string) => void
+}) {
+  const lines =
+    server.port === 19132
+      ? NETHERNET_PROPERTIES
+      : `server-port=${server.port}\nserver-udp-ports=${server.port}\ntransport=nethernet`
+
+  return (
+    <Modal open={open} onClose={onClose} title="NetherNet configuration help" size="md" zIndex={130}>
+      <div className="space-y-6">
+        <section>
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gold/15 text-[11px] font-bold text-gold">
+              1
+            </span>
+            <h3 className="text-[12.5px] font-semibold text-ink">Configure the Bedrock server</h3>
+          </div>
+          <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+            Stop the server and set these properties in its{' '}
+            <span className="font-mono text-ink/85">server.properties</span>. Both ports must match the tunnel&apos;s
+            local port (19132).
+          </p>
+          <div className="mt-3 overflow-hidden rounded-xl border border-line/60 bg-[#080d09]">
+            <div className="flex items-center justify-between border-b border-line/50 bg-white/[0.035] px-3 py-2">
+              <span className="font-mono text-[11px] text-ink/85">server.properties</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onCopy(lines, 'NetherNet settings')}
+                icon={<Copy size={13} />}
+              >
+                Copy
+              </Button>
+            </div>
+            <pre className="overflow-x-auto px-3 py-3 font-mono text-[11.5px] leading-relaxed text-ink">
+              {lines}
+            </pre>
+          </div>
+          <p className="mt-2 text-[10.5px] leading-relaxed text-muted/75">
+            Newbie writes these three lines automatically every time this Bedrock server starts. You only need to paste
+            them yourself if you manage the files outside Newbie.
+          </p>
+        </section>
+
+        <section>
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gold/15 text-[11px] font-bold text-gold">
+              2
+            </span>
+            <h3 className="text-[12.5px] font-semibold text-ink">Start the server and connect</h3>
+          </div>
+          <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+            With the playit agent running, start the server. Players join using the tunnel address below. Both local
+            ports are {server.port}.
+          </p>
+          {address ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <code className="min-w-0 flex-1 break-all rounded-lg border border-line/50 bg-[#080d09] px-3 py-2 font-mono text-[11.5px] text-ink">
+                {address}
+              </code>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onCopy(address, 'Tunnel address')}
+                icon={<Copy size={13} />}
+              >
+                Copy
+              </Button>
+            </div>
+          ) : (
+            <p className="mt-2 text-[10.5px] text-muted/65">
+              The address appears here once the tunnel has been opened at least once.
+            </p>
+          )}
+        </section>
+      </div>
+    </Modal>
   )
 }
 
@@ -610,6 +715,7 @@ function InternetAccessCard({
   onStop,
   onToggleAuto,
   onReset,
+  onShowHelp,
   onCopy,
   onOpen
 }: {
@@ -622,6 +728,7 @@ function InternetAccessCard({
   onStop: () => void
   onToggleAuto: (checked: boolean) => void
   onReset: () => void
+  onShowHelp: () => void
   onCopy: (value: string, label: string) => void
   onOpen: (url: string) => void
 }) {
@@ -658,6 +765,29 @@ function InternetAccessCard({
                   : 'Not shared'}
         </Badge>
       </div>
+
+      {isBedrock && (
+        <div className="mt-4 rounded-xl border border-info/25 bg-info/[0.045] px-3.5 py-3 text-[10.5px] leading-relaxed text-muted">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <Info size={17} className="mt-0.5 shrink-0 text-info" />
+              <div className="min-w-0">
+                <div className="text-[12px] font-semibold text-ink">Bedrock Dedicated Server tunnel</div>
+                <p className="mt-1">
+                  Your server must use <span className="font-mono text-ink/85">transport=nethernet</span> and the same port
+                  for TCP and UDP. Newbie applies these settings automatically; configuration help shows the exact lines.
+                </p>
+                <p className="mt-1 text-muted/75">
+                  Domains bought elsewhere don&apos;t work with this tunnel yet. Its addresses may change.
+                </p>
+              </div>
+            </div>
+            <Button variant="secondary" size="sm" onClick={onShowHelp} icon={<Info size={14} />}>
+              Configuration help
+            </Button>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="mt-4 space-y-2">
@@ -729,7 +859,12 @@ function InternetAccessCard({
         <div className="mt-4 rounded-xl border border-grass/25 bg-grass/[0.045] p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-grass/80">
-              {provider === 'bore' ? 'bore.pub relay' : 'playit.gg tunnel'} · {state.protocol.toUpperCase()}
+              {provider === 'bore'
+                ? 'bore.pub relay'
+                : isBedrock
+                  ? 'Bedrock Dedicated Server tunnel'
+                  : 'playit.gg tunnel'}{' '}
+              · {isBedrock ? 'NetherNet UDP' : state.protocol.toUpperCase()}
             </span>
             <Badge tone="green" className="h-4 px-1.5 text-[8px]">
               Ready

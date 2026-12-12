@@ -224,8 +224,8 @@ async function runPlayitTunnel(relay: ActiveRelay, server: ServerRecord): Promis
       name: `Newbie ${server.name}`,
       protocol: relay.protocol,
       port,
-      // Bedrock (UDP) always goes through the NetherNet transport.
-      tunnelType: server.type === 'bedrock' ? 'nethernet' : undefined,
+      // The tunnel type is playit's Bedrock Dedicated Server tunnel; NetherNet
+      // is the server-side transport written to server.properties.
       reuse:
         server.playitTunnel && server.playitTunnel.protocol === relay.protocol
           ? { id: server.playitTunnel.id }

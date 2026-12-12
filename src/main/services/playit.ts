@@ -13,7 +13,7 @@ const execFileAsync = promisify(execFile)
 const API_BASE = 'https://api.playit.gg'
 const CLAIM_BASE = 'https://playit.gg/claim'
 const PLAYIT_AGENT_VERSION = '2.0.0-r1'
-/** Bedrock UDP tunnels use playit's NetherNet transport. */
+/** playit's Bedrock tunnel uses NetherNet on the server side. */
 const NETHERNET_TUNNEL_TYPE = 'nethernet'
 const PLAYIT_DAEMON_URL = `https://github.com/playit-cloud/playit-agent/releases/download/v${PLAYIT_AGENT_VERSION}/playitd-windows-x86_64-signed.exe`
 const PLAYIT_DIR = () => path.join(paths.data, 'tools', 'playit')
@@ -290,7 +290,7 @@ export async function createPlayitTunnel(
   const tunnelTypes = options.tunnelType
     ? [options.tunnelType]
     : options.protocol === 'udp'
-      ? [NETHERNET_TUNNEL_TYPE, 'minecraft-bedrock']
+      ? ['minecraft-bedrock', NETHERNET_TUNNEL_TYPE]
       : ['minecraft-java']
 
   const origin = {
