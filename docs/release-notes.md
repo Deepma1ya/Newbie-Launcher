@@ -1,3 +1,16 @@
+# Newbie Launcher 0.1.64
+
+Playit's Bedrock guidance is now built into the sharing panel.
+
+## Bedrock Dedicated Server tunnel
+
+- The required lines are always written to `server.properties`: `server-port=19132`, `server-udp-ports=19132` and `transport=nethernet`. Both ports follow the tunnel's local port.
+- The sharing panel shows a **Bedrock Dedicated Server tunnel** notice with a **Configuration help** button.
+- The help dialog shows the exact three lines with a Copy button, explains that both ports must match the tunnel's local port, and shows the saved tunnel address with step-by-step connect instructions.
+- Playit's standard Bedrock tunnel type is used for the tunnel itself; NetherNet is the server-side transport that makes it work. `nethernet` is kept as a fallback tunnel type.
+- The online badge now reads **Bedrock Dedicated Server tunnel · NetherNet UDP**.
+- Tunnels stay permanent with a stable public address, as in 0.1.63.
+
 # Newbie Launcher 0.1.63
 
 Fixed Playit tunneling for Bedrock servers, with a stable public address.
