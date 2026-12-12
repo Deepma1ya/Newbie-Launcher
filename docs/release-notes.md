@@ -1,3 +1,17 @@
+# Newbie Launcher 0.1.63
+
+Fixed Playit tunneling for Bedrock servers, with a stable public address.
+
+## Permanent NetherNet tunnels
+
+- Bedrock servers now write `server-port=19132`, `server-udp-ports=19132` and `transport=nethernet` to `server.properties` (both on creation and on every start).
+- Playit UDP tunnels request the **nethernet** tunnel type first, falling back to `minecraft-bedrock` only if playit rejects it.
+- The tunnel ID and public address are saved with the server. Stopping the server, restarting the launcher, or an automatic restart reuses the same tunnel and the same address instead of creating a new one.
+- Stopping sharing now only pauses the tunnel; it is no longer deleted. **Reset tunnel** removes it for good and assigns a new address next time.
+- The playit agent stays online while any saved tunnel exists and is restored at launcher startup.
+- The tunnel origin follows the port actually configured in `server.properties`, so editing the port in the UI no longer sends traffic to the wrong place.
+- The share panel shows the saved address while the server is stopped.
+
 # Newbie Launcher 0.1.62
 
 Library maintenance is faster: select several add-ons at once and enable, disable or delete them together.
