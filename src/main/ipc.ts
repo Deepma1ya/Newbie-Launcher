@@ -101,6 +101,7 @@ import {
 } from './services/serverAllowlist'
 import {
   getServerInternetState,
+  releasePlayitTunnel,
   startServerInternet,
   stopServerInternet
 } from './services/serverInternet'
@@ -591,6 +592,10 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.serversInternetStop, async (_event, id: string) =>
     stopServerInternet(z.string().parse(id), true)
   )
+  ipcMain.handle(IPC.serversInternetReset, async (_event, id: string) => {
+    await releasePlayitTunnel(z.string().parse(id))
+    await getServerInternetState(z.string().parse(id))
+  })
   ipcMain.handle(IPC.serversAllowlist, async (_event, id: string) =>
     serverAllowlist(z.string().parse(id))
   )

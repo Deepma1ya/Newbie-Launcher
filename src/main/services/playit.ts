@@ -13,6 +13,8 @@ const execFileAsync = promisify(execFile)
 const API_BASE = 'https://api.playit.gg'
 const CLAIM_BASE = 'https://playit.gg/claim'
 const PLAYIT_AGENT_VERSION = '2.0.0-r1'
+/** Bedrock UDP tunnels use playit's NetherNet transport. */
+const NETHERNET_TUNNEL_TYPE = 'nethernet'
 const PLAYIT_DAEMON_URL = `https://github.com/playit-cloud/playit-agent/releases/download/v${PLAYIT_AGENT_VERSION}/playitd-windows-x86_64-signed.exe`
 const PLAYIT_DIR = () => path.join(paths.data, 'tools', 'playit')
 
@@ -42,12 +44,17 @@ export interface PlayitClaim {
 export interface PlayitTunnel {
   id: string
   address: string
+  tunnelType: string
 }
 
 export interface PlayitTunnelOptions {
   name: string
   protocol: 'tcp' | 'udp'
   port: number
+  /** Preferred tunnel type. Bedrock uses NetherNet. */
+  tunnelType?: string
+  /** Saved tunnel to keep instead of creating a new address. */
+  reuse?: { id: string }
 }
 
 let playitBinary: Promise<string> | null = null
@@ -280,43 +287,105 @@ export async function createPlayitTunnel(
 ): Promise<PlayitTunnel> {
   await ensurePlayitAgent(secret)
   const agentId = await playitAgentId(secret)
-  const tunnelType = options.protocol === 'tcp' ? 'minecraft-java' : 'minecraft-bedrock'
-  const created = await api<{ id?: string }>(
-    '/tunnels/create',
-    {
-      name: options.name.slice(0, 60),
-      tunnel_type: tunnelType,
-      port_type: options.protocol,
-      port_count: 1,
-      origin: {
-        type: 'agent',
-        data: {
-          agent_id: agentId,
-          local_ip: '127.0.0.1',
-          local_port: options.port
-        }
-      },
-      enabled: true,
-      alloc: null,
-      firewall_id: null,
-      proxy_protocol: null
-    },
-    secret,
-    30_000
-  )
-  const tunnelId = created.id?.trim()
-  if (!tunnelId) throw new Error('playit.gg did not return a tunnel ID.')
-  try {
-    const address = await waitForTunnelAddress(secret, tunnelId, options.protocol)
-    return { id: tunnelId, address }
-  } catch (error) {
-    await deletePlayitTunnel(secret, tunnelId)
-    throw error
+  const tunnelTypes = options.tunnelType
+    ? [options.tunnelType]
+    : options.protocol === 'udp'
+      ? [NETHERNET_TUNNEL_TYPE, 'minecraft-bedrock']
+      : ['minecraft-java']
+
+  const origin = {
+    type: 'agent',
+    data: { agent_id: agentId, local_ip: '127.0.0.1', local_port: options.port }
   }
+  const common = {
+    name: options.name.slice(0, 60),
+    port_type: options.protocol,
+    port_count: 1,
+    origin,
+    enabled: true,
+    alloc: null,
+    firewall_id: null,
+    proxy_protocol: null
+  }
+
+  // Reuse the saved tunnel whenever playit still knows it. The public address
+  // then never changes when the server or the launcher is restarted.
+  if (options.reuse) {
+    try {
+      const existing = await findPlayitTunnel(secret, options.reuse.id)
+      if (existing) {
+        if (existing.origin?.data?.local_port !== options.port) {
+          await api(
+            '/tunnels/update',
+            { tunnel_id: existing.id, tunnel_type: existing.tunnel_type ?? tunnelTypes[0], ...common },
+            secret,
+            30_000
+          )
+        }
+        const address = await waitForTunnelAddress(secret, existing.id, options.protocol)
+        return {
+          id: existing.id,
+          address,
+          tunnelType: existing.tunnel_type ?? tunnelTypes[0]!
+        }
+      }
+      logger.warn('playit', 'The saved playit tunnel no longer exists; creating a new one')
+    } catch (error) {
+      logger.warn('playit', 'Could not reuse the saved playit tunnel; creating a new one', error)
+    }
+  }
+
+  let lastError: unknown = null
+  for (const tunnelType of tunnelTypes) {
+    try {
+      const created = await api<{ id?: string }>(
+        '/tunnels/create',
+        { ...common, tunnel_type: tunnelType },
+        secret,
+        30_000
+      )
+      const tunnelId = created.id?.trim()
+      if (!tunnelId) throw new Error('playit.gg did not return a tunnel ID.')
+      try {
+        const address = await waitForTunnelAddress(secret, tunnelId, options.protocol)
+        return { id: tunnelId, address, tunnelType }
+      } catch (error) {
+        await deletePlayitTunnel(secret, tunnelId)
+        throw error
+      }
+    } catch (error) {
+      lastError = error
+      const message = error instanceof Error ? error.message : String(error)
+      if (
+        tunnelType !== tunnelTypes[tunnelTypes.length - 1] &&
+        /tunnel.?type|unknown|invalid|unsupported/i.test(message)
+      ) {
+        logger.warn('playit', `playit rejected ${tunnelType}; trying ${tunnelTypes[tunnelTypes.indexOf(tunnelType) + 1]}`, error)
+        continue
+      }
+      throw error
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('playit.gg could not create a tunnel.')
+}
+
+async function findPlayitTunnel(
+  secret: string,
+  tunnelId: string
+): Promise<PlayitTunnelListEntry | null> {
+  const result = await api<{ tunnels?: PlayitTunnelListEntry[] }>(
+    '/tunnels/list',
+    { tunnel_id: tunnelId, agent_id: null },
+    secret
+  )
+  return result.tunnels?.find((entry) => entry.id === tunnelId) ?? null
 }
 
 interface PlayitTunnelListEntry {
   id: string
+  tunnel_type?: string
+  port_type?: string
+  origin?: { data?: { local_port?: number } }
   alloc?: {
     status?: string
     data?: {

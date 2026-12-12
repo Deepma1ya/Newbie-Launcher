@@ -461,6 +461,13 @@ export const BEDROCK_PROPERTY_FIELDS: ServerPropertyField[] = [
     max: 65535
   },
   {
+    key: 'server-udp-ports',
+    label: 'UDP ports',
+    description: 'Bedrock listens on UDP. Playit tunnels these ports; the default is 19132.',
+    group: 'general',
+    kind: 'text'
+  },
+  {
     key: 'server-portv6',
     label: 'IPv6 port',
     description: 'IPv6 port used when IPv6 is available. The default is 19133.',
@@ -563,6 +570,13 @@ export const BEDROCK_PROPERTY_FIELDS: ServerPropertyField[] = [
     kind: 'number',
     min: 4,
     max: 32
+  },
+  {
+    key: 'transport',
+    label: 'Network transport',
+    description: 'Use NetherNet so the Bedrock server and the playit tunnel speak the same transport.',
+    group: 'performance',
+    kind: 'text'
   },
   {
     key: 'tick-distance',
@@ -707,6 +721,7 @@ export const BEDROCK_PROPERTY_FIELDS: ServerPropertyField[] = [
 export const BEDROCK_PROPERTY_DEFAULTS: Record<string, string> = {
   'server-name': 'Dedicated Server',
   'server-port': '19132',
+  'server-udp-ports': '19132',
   'server-portv6': '19133',
   'max-players': '10',
   'level-name': 'Bedrock level',
@@ -722,6 +737,7 @@ export const BEDROCK_PROPERTY_DEFAULTS: Record<string, string> = {
   'player-idle-timeout': '0',
   'max-threads': '8',
   'compression-threshold': '1',
+  transport: 'nethernet',
   'client-side-chunk-generation-enabled': 'true',
   'content-log-file-enabled': 'false',
   'online-mode': 'true',
@@ -734,4 +750,20 @@ export const BEDROCK_PROPERTY_DEFAULTS: Record<string, string> = {
   'chat-restriction': 'None',
   'disable-player-interaction': 'false',
   'disable-client-vibrant-visuals': 'false'
+}
+
+/**
+ * Bedrock listener settings for a playit NetherNet tunnel. With the default
+ * port this is exactly:
+ *   server-port=19132
+ *   server-udp-ports=19132
+ *   transport=nethernet
+ */
+export function bedrockTunnelProperties(port = 19132): Record<string, string> {
+  const value = String(port)
+  return {
+    'server-port': value,
+    'server-udp-ports': value,
+    transport: 'nethernet'
+  }
 }

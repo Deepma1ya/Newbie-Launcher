@@ -159,6 +159,7 @@ export const IPC = {
   serversInternetState: 'servers:internet-state',
   serversInternetStart: 'servers:internet-start',
   serversInternetStop: 'servers:internet-stop',
+  serversInternetReset: 'servers:internet-reset',
   serversAllowlist: 'servers:allowlist',
   serversAllowlistAdd: 'servers:allowlist-add',
   serversAllowlistRemove: 'servers:allowlist-remove',
@@ -324,6 +325,7 @@ export interface NewbieApi {
     internetState(id: string): Promise<ServerInternetState>
     internetStart(id: string, provider: ServerInternetProvider): Promise<ServerInternetState>
     internetStop(id: string): Promise<ServerInternetState>
+    internetReset(id: string): Promise<void>
     allowlist(id: string): Promise<ServerAllowlistEntry[]>
     allowlistAdd(id: string, entry: ServerAllowlistEntry): Promise<ServerAllowlistEntry[]>
     allowlistRemove(id: string, xuid: string): Promise<ServerAllowlistEntry[]>

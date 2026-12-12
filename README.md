@@ -32,7 +32,7 @@ Installers are published on the [Releases](https://github.com/Deepma1ya/Newbie-L
 | **Bedrock** | Minecraft for Windows versions plus separate Bedrock instances, an MCPEDL catalog for add-ons, maps, texture packs and skin packs, and a per-instance library. Java and Bedrock stay independent. |
 | **Loaders** | Vanilla, Fabric, Quilt, Forge and NeoForge. Forge/NeoForge run the official installer and capture its result |
 | **Servers** | One-click local Java servers plus official Bedrock Dedicated Server, with a live console, GUI settings, Modrinth add-ons, server resource packs, scheduled restarts and one-click internet relays |
-| **Sharing** | Play with friends through playit.gg, port forwarding, Radmin VPN, ngrok or Cloudflare. Detects LAN/Radmin/public addresses, shows difficulty levels, and lets you copy and test the address. |
+| **Sharing** | Play with friends through playit.gg, port forwarding, Radmin VPN, ngrok or Cloudflare. Bedrock tunnels use NetherNet UDP and keep the same public address across server and launcher restarts. Detects LAN/Radmin/public addresses, shows difficulty levels, and lets you copy and test the address. |
 | **Java** | Detects installed JDKs/JREs, then downloads Eclipse Temurin JRE 8/11/17/21/25 from Adoptium when a version needs it |
 | **Accounts** | Microsoft OAuth sign-in, TLauncher nickname + official TLSkinCape plugin, offline profiles, generic authlib/Yggdrasil servers, in-app TLauncher account management and an online skin catalog |
 | **Browse** | Modrinth. Use the `+` button to install straight into the selected instance, with dependencies resolved. Modpacks install as new instances or into a matching existing instance. No API key required. |

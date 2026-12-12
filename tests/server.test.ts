@@ -16,6 +16,7 @@ import {
   selectServerVersion
 } from '@main/services/serverAddons'
 import { serverLoader, serverSupportsAddon, serverTypeLabel } from '@shared/serverTypes'
+import { bedrockTunnelProperties } from '@shared/serverProperties'
 
 const roots: string[] = []
 
@@ -201,5 +202,29 @@ describe('server add-on selection', () => {
     expect(inferAddonType(makeServer('fabric'), project(['fabric']))).toBe('mod')
     expect(inferAddonType(makeServer('vanilla'), project(['datapack']))).toBe('datapack')
     expect(inferAddonType(makeServer('vanilla'), project(['fabric']))).toBeNull()
+  })
+})
+
+describe('bedrock tunnel listener', () => {
+  it('writes the requested NetherNet UDP settings', () => {
+    expect(bedrockTunnelProperties()).toEqual({
+      'server-port': '19132',
+      'server-udp-ports': '19132',
+      transport: 'nethernet'
+    })
+  })
+
+  it('keeps a custom port on both listeners', () => {
+    const properties = bedrockTunnelProperties(20132)
+    expect(properties['server-port']).toBe('20132')
+    expect(properties['server-udp-ports']).toBe('20132')
+    expect(properties.transport).toBe('nethernet')
+  })
+
+  it('round-trips through server.properties formatting', () => {
+    const expected = bedrockTunnelProperties()
+    const text = formatProperties(new Map(Object.entries(expected)))
+    const parsed = parseProperties(text)
+    expect(Object.fromEntries(parsed)).toEqual(expected)
   })
 })

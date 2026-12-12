@@ -1,3 +1,4 @@
+import { BEDROCK_PROPERTY_DEFAULTS, SERVER_PROPERTY_DEFAULTS } from '@shared/serverProperties'
 import type { ChildProcess } from 'node:child_process'
 import type {
   ServerInternetProvider,
@@ -5,12 +6,15 @@ import type {
   ServerInternetStatus,
   ServerRecord
 } from '@shared/types'
-import { getServer, saveServer } from './serverStore'
+import { getServer, listServers, saveServer } from './serverStore'
+import { paths } from './paths'
+import { readProperties } from './serverProperties'
 import { isServerRunning } from './serverProcess'
 import { startBoreRelay, stopBoreRelay } from './boreRelay'
 import {
   createPlayitTunnel,
   deletePlayitTunnel,
+  ensurePlayitAgent,
   exchangePlayitClaim,
   newPlayitClaim,
   playitAgentRunning,
@@ -56,6 +60,26 @@ function protocolFor(server: ServerRecord): 'tcp' | 'udp' {
   return server.type === 'bedrock' ? 'udp' : 'tcp'
 }
 
+/** Prefer the port actually configured in server.properties over the stored record. */
+async function tunnelPort(server: ServerRecord): Promise<number> {
+  try {
+    const properties = await readProperties(
+      paths.server(server.id),
+      server.type === 'bedrock' ? BEDROCK_PROPERTY_DEFAULTS : SERVER_PROPERTY_DEFAULTS
+    )
+    const value = Number(properties.get('server-port'))
+    if (Number.isInteger(value) && value > 0 && value <= 65535) return value
+  } catch {
+  }
+  return server.port
+}
+
+/** A saved tunnel is permanent: keep the agent alive while one exists. */
+async function savedTunnelsExist(): Promise<boolean> {
+  const servers = await listServers().catch(() => [])
+  return servers.some((entry) => Boolean(entry.playitTunnel))
+}
+
 function stateFor(server: ServerRecord, relay?: ActiveRelay, connected = false): ServerInternetState {
   return {
     serverId: server.id,
@@ -74,7 +98,19 @@ export async function getServerInternetState(serverId: string): Promise<ServerIn
   const server = await getServer(serverId)
   if (!server) throw new Error('Server not found')
   const connected = Boolean(await getPlayitSecret())
-  return stateFor(server, relays.get(serverId), connected)
+  const relay = relays.get(serverId)
+  if (!relay && server.playitTunnel) {
+    return {
+      serverId,
+      provider: 'playit',
+      protocol: server.playitTunnel.protocol,
+      status: 'offline',
+      address: server.playitTunnel.address,
+      message: 'Saved playit.gg tunnel — reconnects when this server starts.',
+      playitConnected: connected
+    }
+  }
+  return stateFor(server, relay, connected)
 }
 
 export async function startServerInternet(
@@ -182,27 +218,41 @@ async function runPlayitTunnel(relay: ActiveRelay, server: ServerRecord): Promis
     relay.message = 'playit.gg is not connected.'
     return
   }
+  const port = await tunnelPort(server)
   try {
     const tunnel = await createPlayitTunnel(secret, {
       name: `Newbie ${server.name}`,
       protocol: relay.protocol,
-      port: server.port
+      port,
+      // Bedrock (UDP) always goes through the NetherNet transport.
+      tunnelType: server.type === 'bedrock' ? 'nethernet' : undefined,
+      reuse:
+        server.playitTunnel && server.playitTunnel.protocol === relay.protocol
+          ? { id: server.playitTunnel.id }
+          : undefined
     })
-    if (relays.get(relay.serverId) !== relay) {
-      await deletePlayitTunnel(secret, tunnel.id)
-      return
-    }
+    if (relays.get(relay.serverId) !== relay) return
     relay.tunnelId = tunnel.id
     relay.address = tunnel.address
     relay.status = 'online'
     relay.message = undefined
     const current = await getServer(server.id)
-    if (current && !current.autoPlayit) {
-      await saveServer({ ...current, autoPlayit: true }).catch((error) => {
-        logger.warn('relay', 'Could not enable automatic playit startup', error)
+    if (current) {
+      await saveServer({
+        ...current,
+        autoPlayit: true,
+        playitTunnel: {
+          id: tunnel.id,
+          address: tunnel.address,
+          protocol: relay.protocol,
+          tunnelType: tunnel.tunnelType,
+          port
+        }
+      }).catch((error) => {
+        logger.warn('relay', 'Could not save the permanent playit tunnel', error)
       })
     }
-    logger.info('relay', `playit tunnel online for ${server.name}: ${tunnel.address}`)
+    logger.info('relay', `${tunnel.tunnelType} playit tunnel online for ${server.name}: ${tunnel.address}`)
   } catch (error) {
     if (relays.get(relay.serverId) !== relay) return
     const message = error instanceof Error ? error.message : String(error)
@@ -213,7 +263,10 @@ async function runPlayitTunnel(relay: ActiveRelay, server: ServerRecord): Promis
     }
     logger.warn('relay', `playit tunnel failed for ${server.name}`, error)
   } finally {
-    if (![...relays.values()].some((entry) => entry.provider === 'playit' && entry.status !== 'error')) {
+    if (
+      !(await savedTunnelsExist()) &&
+      ![...relays.values()].some((entry) => entry.provider === 'playit' && entry.status !== 'error')
+    ) {
       await stopPlayitAgent().catch(() => undefined)
     }
   }
@@ -259,12 +312,11 @@ export async function stopServerInternet(
   }
   relays.delete(serverId)
 
-  if (relay.provider === 'playit' && relay.secret && relay.tunnelId) {
-    await deletePlayitTunnel(relay.secret, relay.tunnelId)
-  }
+  // A playit tunnel is permanent: keep its id/address in the server record and
+  // only stop the local work. It reconnects with the same address next time.
   if (relay.boreChild) await stopBoreRelay(relay.boreChild)
   if (
-    relay.provider === 'playit' &&
+    !(await savedTunnelsExist()) &&
     ![...relays.values()].some((entry) => entry.provider === 'playit' && entry.status !== 'error') &&
     playitAgentRunning()
   ) {
@@ -291,4 +343,41 @@ export async function autoStartServerInternet(serverId: string): Promise<void> {
   await startServerInternet(serverId, 'playit').catch((error) => {
     logger.warn('relay', `Could not automatically open playit for ${server.name}`, error)
   })
+}
+
+/** Delete a saved tunnel for good. Used when a server is removed or reset. */
+export async function releasePlayitTunnel(serverId: string): Promise<void> {
+  const server = await getServer(serverId)
+  if (!server?.playitTunnel) return
+  const tunnelId = server.playitTunnel.id
+  const secret = await getPlayitSecret()
+  if (secret) await deletePlayitTunnel(secret, tunnelId)
+  await saveServer({ ...server, playitTunnel: undefined })
+  const relay = relays.get(serverId)
+  if (relay?.provider === 'playit' && relay.tunnelId === tunnelId) {
+    relay.tunnelId = undefined
+    relay.address = undefined
+  }
+  if (
+    !(await savedTunnelsExist()) &&
+    ![...relays.values()].some((entry) => entry.provider === 'playit' && entry.status !== 'error') &&
+    playitAgentRunning()
+  ) {
+    await stopPlayitAgent().catch(() => undefined)
+  }
+  logger.info('relay', `Released the saved playit tunnel for ${server.name}`)
+}
+
+/** Bring the playit agent online for saved tunnels when the launcher starts. */
+export async function restorePlayitTunnels(): Promise<void> {
+  const secret = await getPlayitSecret()
+  if (!secret) return
+  const servers = await listServers().catch(() => [])
+  if (!servers.some((server) => Boolean(server.playitTunnel))) return
+  try {
+    await ensurePlayitAgent(secret)
+    logger.info('relay', 'Restored the playit agent for the saved tunnels')
+  } catch (error) {
+    logger.warn('relay', 'Could not restore the playit agent at startup', error)
+  }
 }

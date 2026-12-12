@@ -1,7 +1,12 @@
 import path from 'node:path'
 import { promises as fs } from 'node:fs'
-import { BEDROCK_PROPERTY_DEFAULTS, SERVER_PROPERTY_DEFAULTS } from '@shared/serverProperties'
+import type { ServerRecord } from '@shared/types'
+import {
+  BEDROCK_PROPERTY_DEFAULTS,
+  SERVER_PROPERTY_DEFAULTS
+} from '@shared/serverProperties'
 import { ensureDir } from '../util/fs'
+import { paths } from './paths'
 
 export function unescapeProperty(value: string): string {
   let output = ''
@@ -131,6 +136,22 @@ export async function levelName(
   const properties = await readProperties(serverDir, defaults)
   const name = properties.get('level-name')?.trim()
   return name && !name.includes('..') && !/[\\/:*?"<>|]/.test(name) ? name : 'world'
+}
+
+/**
+ * Bedrock listens on UDP through NetherNet. Re-assert the three lines a playit
+ * tunnel needs on every start so an older server.properties cannot silently
+ * send the tunnel to the wrong port.
+ */
+export async function ensureBedrockTunnelProperties(server: ServerRecord): Promise<void> {
+  if (server.type !== 'bedrock') return
+  const dir = paths.server(server.id)
+  const properties = await readProperties(dir, BEDROCK_PROPERTY_DEFAULTS)
+  // server-port=19132 comes from the defaults or the file. The UDP listener
+  // mirrors it and always uses NetherNet so the playit tunnel reaches it.
+  properties.set('server-udp-ports', properties.get('server-port') ?? String(server.port))
+  properties.set('transport', 'nethernet')
+  await writeProperties(dir, properties)
 }
 
 export async function ensureEula(serverDir: string, accepted: boolean): Promise<void> {

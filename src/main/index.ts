@@ -7,6 +7,7 @@ import { createMainWindow, getMainWindow, initTray, markQuitting, showWindow } f
 import { initUpdater } from './services/updater'
 import { stopAllServers, runningServerIds } from './services/serverProcess'
 import { initServerScheduler, stopServerScheduler } from './services/serverScheduler'
+import { restorePlayitTunnels } from './services/serverInternet'
 import { stopPackShare } from './services/packTransfer'
 import { stopAllServerInternet } from './services/serverInternet'
 import { logger } from './util/log'
@@ -37,6 +38,7 @@ if (!gotLock) {
       initTray()
       initUpdater()
       initServerScheduler()
+      void restorePlayitTunnels()
       logger.info('app', `Newbie Launcher ${app.getVersion()} ready`)
     } catch (error) {
       logger.error('app', 'Fatal start-up error', error)

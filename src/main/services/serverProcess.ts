@@ -6,7 +6,7 @@ import { ensureJava } from './java'
 import { ensureDir, pathExists } from '../util/fs'
 import { paths } from './paths'
 import { getServer, saveServer } from './serverStore'
-import { ensureEula } from './serverProperties'
+import { ensureBedrockTunnelProperties, ensureEula } from './serverProperties'
 import { logger } from '../util/log'
 
 interface RunningServer {
@@ -60,6 +60,11 @@ export async function startServer(server: ServerRecord): Promise<ServerRuntimeSt
   await ensureDir(paths.serverLogs(server.id))
   await ensureEula(paths.server(server.id), server.eulaAccepted)
   if (!server.eulaAccepted) throw new Error('Accept the Minecraft EULA before starting the server')
+  if (server.type === 'bedrock') {
+    await ensureBedrockTunnelProperties(server).catch((error) => {
+      logger.warn('server', 'Could not apply the Bedrock tunnel settings', error)
+    })
+  }
 
   const isBedrock = server.type === 'bedrock'
   const runtime = isBedrock

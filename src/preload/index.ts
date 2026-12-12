@@ -84,6 +84,7 @@ const api: NewbieApi = {
     internetState: (id) => ipcRenderer.invoke(IPC.serversInternetState, id),
     internetStart: (id, provider) => ipcRenderer.invoke(IPC.serversInternetStart, id, provider),
     internetStop: (id) => ipcRenderer.invoke(IPC.serversInternetStop, id),
+    internetReset: (id) => ipcRenderer.invoke(IPC.serversInternetReset, id),
     allowlist: (id) => ipcRenderer.invoke(IPC.serversAllowlist, id),
     allowlistAdd: (id, entry) => ipcRenderer.invoke(IPC.serversAllowlistAdd, id, entry),
     allowlistRemove: (id, xuid) => ipcRenderer.invoke(IPC.serversAllowlistRemove, id, xuid),

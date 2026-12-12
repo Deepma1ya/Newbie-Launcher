@@ -901,6 +901,14 @@ export interface ServerRecord {
   bedrockChannel?: BedrockChannel
   /** Open a playit.gg tunnel automatically when this server starts. */
   autoPlayit?: boolean
+  /** Saved playit tunnel. Its public address is kept across stops and restarts. */
+  playitTunnel?: {
+    id: string
+    address: string
+    protocol: 'tcp' | 'udp'
+    tunnelType: string
+    port: number
+  }
   addons: ServerAddonRecord[]
   resourcePack?: ServerResourcePackInfo
   restartSchedule?: ServerRestartSchedule

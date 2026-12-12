@@ -7,7 +7,8 @@ import { BEDROCK_SERVER_LINKS_URL, FABRIC_META, QUILT_META } from '@shared/const
 import {
   BEDROCK_PROPERTY_DEFAULTS,
   BEDROCK_PROPERTY_FIELDS,
-  SERVER_PROPERTY_FIELDS
+  SERVER_PROPERTY_FIELDS,
+  bedrockTunnelProperties
 } from '@shared/serverProperties'
 import { DEFAULT_RESTART_SCHEDULE, nextRestartAt, normalizeRestartSchedule } from '@shared/serverSchedule'
 import { serverTypeLabel } from '@shared/serverTypes'
@@ -145,8 +146,8 @@ export async function createServer(input: CreateServerInput): Promise<ServerReco
       await ensureEula(dir, true)
       const properties = defaultProperties(
         {
+          ...bedrockTunnelProperties(input.port),
           'server-name': name,
-          'server-port': String(input.port),
           'online-mode': String(input.onlineMode ?? true),
           'level-name': levelName,
           'max-players': '10',
@@ -275,6 +276,11 @@ export async function updateServer(
 export async function removeServer(id: string, deleteFiles = true): Promise<void> {
   const server = await getServer(id)
   if (!server) return
+  if (server.playitTunnel) {
+    await import('./serverInternet')
+      .then(({ releasePlayitTunnel }) => releasePlayitTunnel(id))
+      .catch((error) => logger.warn('server', 'Could not release the saved playit tunnel', error))
+  }
   if (isServerRunning(id)) await stopServer(id)
   if (!deleteFiles) {
     await fs.rm(paths.serverMeta(id), { force: true }).catch(() => undefined)

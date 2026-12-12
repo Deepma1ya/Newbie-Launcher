@@ -120,6 +120,17 @@ export function ServerSharePanel({
     }
   }
 
+  const resetTunnel = async (): Promise<void> => {
+    try {
+      await window.newbie.servers.internetReset(server.id)
+      await internet.refetch()
+      await queryClient.invalidateQueries({ queryKey: qk.server(server.id) })
+      toast('success', 'Playit tunnel reset', 'A new public address will be assigned next time.')
+    } catch (failure) {
+      toast('error', 'Could not reset the tunnel', errorMessage(failure))
+    }
+  }
+
   const toggleAutoPlayit = async (checked: boolean): Promise<void> => {
     try {
       await window.newbie.servers.update(server.id, { autoPlayit: checked })
@@ -231,6 +242,7 @@ export function ServerSharePanel({
         onStart={(provider) => void startRelay(provider)}
         onStop={() => void stopRelay()}
         onToggleAuto={(checked) => void toggleAutoPlayit(checked)}
+        onReset={() => void resetTunnel()}
         onCopy={(value, label) => void copy(value, label)}
         onOpen={(url) => void window.newbie.app.openExternal(url)}
       />
@@ -597,6 +609,7 @@ function InternetAccessCard({
   onStart,
   onStop,
   onToggleAuto,
+  onReset,
   onCopy,
   onOpen
 }: {
@@ -608,6 +621,7 @@ function InternetAccessCard({
   onStart: (provider: ServerInternetProvider) => void
   onStop: () => void
   onToggleAuto: (checked: boolean) => void
+  onReset: () => void
   onCopy: (value: string, label: string) => void
   onOpen: (url: string) => void
 }) {
@@ -738,7 +752,7 @@ function InternetAccessCard({
             </Button>
           </div>
           <p className="mt-2 text-[10px] leading-relaxed text-muted/70">
-            Send this address to friends. It closes automatically when you stop the server or Newbie closes.
+            Send this address to friends. It stays the same across restarts; stopping the server only pauses it.
           </p>
         </div>
       ) : status === 'error' ? (
@@ -776,35 +790,64 @@ function InternetAccessCard({
           </div>
         </div>
       ) : (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            size="sm"
-            loading={busy === 'playit'}
-            disabled={!canStart}
-            onClick={() => onStart('playit')}
-            icon={<Plugs size={14} />}
-          >
-            {playitConnected ? 'Go online with playit' : 'Set up playit (Java + Bedrock)'}
-          </Button>
-          {!isBedrock && (
+        <>
+          {state?.address && state.provider === 'playit' && (
+            <div className="mt-4 rounded-xl border border-line/60 bg-canvas/40 p-3.5">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Saved playit.gg tunnel
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <code className="min-w-0 flex-1 break-all rounded-lg border border-line/50 bg-[#080d09] px-3 py-2 font-mono text-[12px] text-ink">
+                  {state.address}
+                </code>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onCopy(state.address!, 'Server address')}
+                  icon={<Copy size={14} />}
+                >
+                  Copy
+                </Button>
+                <Button variant="ghost" size="sm" onClick={onReset}>
+                  Reset tunnel
+                </Button>
+              </div>
+              <p className="mt-2 text-[10px] leading-relaxed text-muted/70">
+                {isBedrock ? 'NetherNet UDP tunnel. ' : ''}
+                The address is kept when the server stops and reconnects when it starts again.
+              </p>
+            </div>
+          )}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
-              loading={busy === 'bore'}
+              loading={busy === 'playit'}
               disabled={!canStart}
-              onClick={() => onStart('bore')}
+              onClick={() => onStart('playit')}
               icon={<Plugs size={14} />}
             >
-              Java quick relay
+              {playitConnected ? 'Go online with playit' : 'Set up playit (Java + Bedrock)'}
             </Button>
-          )}
-          <span className="text-[10px] text-muted/65">
-            {isBedrock
-              ? 'playit.gg is required for Bedrock UDP.'
-              : 'Java quick relay needs no account, but it is TCP-only and depends on bore.pub.'}
-          </span>
-        </div>
+            {!isBedrock && (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={busy === 'bore'}
+                disabled={!canStart}
+                onClick={() => onStart('bore')}
+                icon={<Plugs size={14} />}
+              >
+                Java quick relay
+              </Button>
+            )}
+            <span className="text-[10px] text-muted/65">
+              {isBedrock
+                ? 'playit.gg is required for Bedrock UDP.'
+                : 'Java quick relay needs no account, but it is TCP-only and depends on bore.pub.'}
+            </span>
+          </div>
+        </>
       )}
 
       {!running && status !== 'online' && status !== 'claiming' && status !== 'starting' && (
@@ -817,7 +860,7 @@ function InternetAccessCard({
             checked={Boolean(server.autoPlayit)}
             onChange={onToggleAuto}
             label="Open playit automatically when this server starts"
-            description="Uses the saved playit.gg connection. The tunnel still closes when the server stops."
+            description="Reuses the saved playit.gg tunnel and its public address every time this server starts."
           />
         </div>
       )}
